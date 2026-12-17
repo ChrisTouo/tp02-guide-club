@@ -4,7 +4,7 @@ Projet : `tp-cicd/tp02-guide-club` · Exécuté le 10/12/2026 · Christian Touoy
 
 - Dépôt : https://github.com/ChrisTouo/tp02-guide-club
 - Pull request : https://github.com/ChrisTouo/tp02-guide-club/pull/1
-- Tag : https://github.com/ChrisTouo/tp02-guide-club/tags (à créer à l'exercice 4)
+- Tag : https://github.com/ChrisTouo/tp02-guide-club/releases/tag/v1.0.0
 
 > Identité Git : les commits sont signés avec l'adresse `noreply` du compte GitHub
 > (156022993+ChrisTouo@users.noreply.github.com), car l'adresse e-mail du compte est
@@ -82,29 +82,53 @@ Projet : `tp-cicd/tp02-guide-club` · Exécuté le 10/12/2026 · Christian Touoy
 
 ## Exercice 4 — Tester un contrôle local et marquer une version
 
-Script du hook `.git/hooks/pre-commit` (à recopier dans le rendu une fois installé) :
+Script du hook `.git/hooks/pre-commit` (rendu exécutable avec `chmod +x`) :
 ```sh
-à compléter
+#!/bin/sh
+if ! git show :README.md | grep -q '^# Guide du club$'; then
+  echo 'Commit refusé. Titre attendu : # Guide du club'
+  exit 1
+fi
 ```
+`git config --get core.hooksPath` ne renvoie rien : Git lit bien les hooks dans `.git/hooks`.
 
 ### Commit refusé
-- Manipulation : à compléter (titre remplacé par `# Guide modifié`, `git add README.md`, `git commit -m "Essayer un titre invalide"`).
+- Manipulation : titre remplacé par `# Guide modifié`, `git add README.md`, `git commit -m "Essayer un titre invalide"`, puis `git status --short` et `git log -1 --oneline`.
 - Attendu : le hook refuse le commit.
-- Observé : à compléter avec le message du hook, puis les sorties de `git status --short` et `git log -1 --oneline`.
-- Explication : à compléter.
+- Observé :
+  ```
+  Commit refusé. Titre attendu : # Guide du club
+  code de sortie: 1
+  $ git status --short
+  M  README.md
+  $ git log -1 --oneline
+  5376cc7 Ajouter les observations du TP 2
+  ```
+- Explication : `git show :README.md` lit la version **indexée** du README, celle qui partirait dans le commit. Le titre attendu est absent, donc le hook sort avec le code 1 et Git annule le commit. La modification reste dans l'index (M en 1ʳᵉ colonne), mais l'historique ne bouge pas : le dernier commit est toujours `5376cc7`.
 
 ### Commit accepté et tag
-- Manipulation : à compléter (titre rétabli, ajout de « Contactez le bureau du club. », commit, `git push`, tag annoté `v1.0.0`, `git push origin v1.0.0`, `git show --no-patch v1.0.0`).
-- Observé : à compléter (identifiant du commit, sortie de `git show --no-patch v1.0.0`).
-- Preuve : https://github.com/ChrisTouo/tp02-guide-club/tags
+- Manipulation : titre `# Guide du club` rétabli, ajout de « Contactez le bureau du club. », `git add README.md`, `git commit -m "Ajouter une consigne de contact"`, `git push`, `git tag -a v1.0.0 -m "Première version du guide"`, `git push origin v1.0.0`, `git show --no-patch v1.0.0`.
+- Attendu : le hook laisse passer le commit ; le tag est créé puis visible sur GitHub.
+- Observé : `[main c978c19] Ajouter une consigne de contact` (code 0). `git show --no-patch v1.0.0` affiche :
+  ```
+  tag v1.0.0
+  Tagger: Christian Touoyim <156022993+ChrisTouo@users.noreply.github.com>
+
+  Première version du guide
+
+  commit c978c199737d76f7e57f256284d6f90b231aa661
+      Ajouter une consigne de contact
+  ```
+- Explication : le titre indexé correspond à la règle, donc le hook se termine sans erreur et le commit est enregistré. Le tag annoté `v1.0.0` marque ce commit comme première version du guide.
+- Preuve : https://github.com/ChrisTouo/tp02-guide-club/releases/tag/v1.0.0
 
 **Point de contrôle.**
-- Pourquoi un hook installé dans `.git/hooks` doit-il être installé sur chaque poste ? À compléter (indice : vérifier dans un second clone ou sur GitHub).
-- Quel contrôle distant choisir pour appliquer la même règle à toute l'équipe ? À compléter.
+- Dans un second clone du dépôt, `ls .git/hooks/pre-commit` répond `No such file or directory`, et le hook n'apparaît nulle part sur GitHub. Le dossier `.git/hooks` n'est pas versionné : il n'est ni envoyé par `git push`, ni copié par `git clone`. Chaque poste qui veut ce contrôle doit donc installer le hook lui-même, et un développeur peut le contourner avec `git commit --no-verify`.
+- Contrôle distant choisi : un **workflow GitHub Actions** qui vérifie le titre du README à chaque push et pull request, associé à une **règle de protection de la branche `main`** (*Require status checks to pass before merging*). La règle s'applique alors à toute l'équipe, côté serveur, et aucune fusion ne passe si le contrôle échoue.
 
 ## Ce que Git a dans l'index à chaque étape (grille de validation)
 - Après une modification non indexée : l'index contient encore l'ancienne version ; la nouvelle est seulement dans le dossier de travail (` M`).
 - Après `git add` : l'index contient la nouvelle version, prête pour le commit (`M `).
 - Après `git commit` : l'index et l'historique sont identiques ; `git status --short` est vide.
 - Pendant le conflit : l'index marque `salle.txt` comme non fusionné (`both modified`) jusqu'au `git add` de la version arbitrée.
-- Après un commit refusé par le hook : à compléter après l'exercice 4.
+- Après un commit refusé par le hook : l'index garde la modification, mais l'historique n'a pas changé.
